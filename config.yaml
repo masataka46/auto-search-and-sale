@@ -1,0 +1,119 @@
+# 業務設定（秘密情報は書かない。パスワード・APIキーは .env / 環境変数へ）
+
+# ---------------------------------------------------------------
+# 送信者情報（特定電子メール法で表示が義務付けられている項目を含む）
+# ---------------------------------------------------------------
+sender:
+  company_name: 株式会社ウェブファーマー
+  person: 営業担当              # 例: "代表取締役 大政 孝充"
+  address: 〒150-0001 東京都渋谷区神宮前4-23-10 ラルコバレーノ神宮前101
+  phone: ""                     # 記載する場合は入力
+  contact_email: sales@w-farmer.com
+  website: https://web-farmer.net/
+  profile_file: web_farmer_profile.md   # LLM に渡す自社情報
+  unsubscribe_mailto: sales@w-farmer.com  # List-Unsubscribe ヘッダの宛先
+  notice: |
+    本メールは、貴社ウェブサイトに公開されているメールアドレス宛にお送りしております。
+  unsubscribe_text: |
+    今後このようなご案内が不要な場合は、お手数ですが件名または本文に「配信停止」とご記入のうえ
+    本メールにご返信ください（sales@w-farmer.com）。以後のご案内は停止いたします。
+
+# ---------------------------------------------------------------
+# 1) 収集
+# ---------------------------------------------------------------
+collect:
+  companies_per_theme: 10       # 1 回の収集で 1 テーマあたり LLM に挙げさせる企業数
+  max_searches_per_theme: 8     # web_search の最大回数（コストに影響）
+  max_pages_per_site: 6         # 1 サイトあたりの取得ページ数
+  crawl_delay_sec: 2.0          # ページ取得の間隔
+  blocked_domains:              # 候補として挙げさせないサイト
+    - indeed.com
+    - doda.jp
+    - mynavi.jp
+    - rikunabi.com
+    - wantedly.com
+    - baseconnect.in
+    - prtimes.jp
+  themes:
+    manufacturing:
+      enabled: true
+      description: |
+        日本国内の中堅〜大手の製造業（素材・化学・機械・電子部品など）で、
+        技術文書・品質記録・設計資料などの社内文書が多く、生成AIやデータ活用を検討していそうな企業。
+      queries:
+        - 素材メーカー 生成AI 活用 検討
+        - 化学メーカー DX推進 技術文書
+        - 機械メーカー 品質管理 データ活用
+    construction:
+      enabled: true
+      description: |
+        日本国内の建設会社・建設コンサルタントで、施工記録・図面・仕様書の活用や
+        現場の画像解析・人流把握に関心がありそうな企業。
+      queries:
+        - 建設会社 DX 推進室
+        - 建設コンサルタント AI 活用
+    si_partner:
+      enabled: false
+      description: |
+        AI 機能（RAG・LLM の追加学習・画像認識）を自社開発案件に組み込みたい、
+        中小規模のシステム開発会社・SIer。（協業パートナー候補）
+      queries:
+        - システム開発会社 生成AI 開発 パートナー
+        - 受託開発 SIer AI 案件
+
+# ---------------------------------------------------------------
+# 2)〜3) キャンペーン（送信先の条件と文面の方針）
+# ---------------------------------------------------------------
+campaigns:
+  manufacturing_llm:
+    conditions:
+      industries_any: [製造, メーカー, 化学, 素材, 機械, 電子]   # 業種にいずれかを含む（空=全て）
+      prefectures_any: []          # 例: [東京都, 神奈川県]（空=全て）
+      keywords_any: []             # 名称・事業概要・キーワードにいずれかを含む
+      exclude_keywords: [AI開発, 受託開発]  # 競合になりそうな企業を除く
+      min_fit_score: 60
+      exclude_contacted_within_days: 180  # 他キャンペーン含め、この日数内に送った企業は除外
+      allow_personal_address: false       # info@ などの代表アドレス以外（個人アドレス）も許可するか
+      max_targets: 30
+    require_approval: true       # true: drafts で確認し approve したものだけ送信
+    llm_effort: medium
+    body_length: 350〜550字
+    email_instructions: |
+      社内文書検索（RAG）と、機密情報に配慮したローカルLLMの追加学習（LLFarM）を中心に紹介する。
+      素材メーカー・大手メーカーでの LLM システム開発実績に触れてよい（取引先名は出さない）。
+      まずは小規模な試作から始められる点を伝える。
+
+  construction_ai:
+    conditions:
+      industries_any: [建設, 建築, 土木, ゼネコン]
+      min_fit_score: 55
+      exclude_contacted_within_days: 180
+      max_targets: 20
+    require_approval: true
+    email_instructions: |
+      施工記録・仕様書を対象にした文書検索、現場画像の認識、LiDAR を使った人流把握のうち、
+      相手の事業に最も合いそうなものを 1 つ選んで紹介する。建設分野での開発実績（2022年〜）に触れてよい。
+
+# ---------------------------------------------------------------
+# 4) 送信（さくらのレンタルサーバー向けに控えめな値）
+# ---------------------------------------------------------------
+sending:
+  interval_sec: 120             # 1 通ごとの間隔
+  max_per_hour: 25
+  max_per_day: 100
+  min_days_between_same_address: 30
+  window:                       # 送信する曜日と時間帯（0=月 ... 6=日）
+    weekdays: [0, 1, 2, 3, 4]
+    start: "09:30"
+    end: "17:30"
+
+# ---------------------------------------------------------------
+# daemon（python main.py daemon / docker compose up）
+# ---------------------------------------------------------------
+scheduler:
+  collect_enabled: true
+  collect_time: "03:00"         # 毎日この時刻以降に 1 回収集
+  auto_campaigns: []            # 収集後に自動で select + compose するキャンペーン（例: [manufacturing_llm]）
+  auto_select_per_day: 10
+  reply_check_every_min: 30
+  send_enabled: true            # 承認済み（approved）のメールを送信時間帯に送る

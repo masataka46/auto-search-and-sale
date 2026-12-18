@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      TZ: Asia/Tokyo
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml:ro
+      - ./web_farmer_profile.md:/app/web_farmer_profile.md:ro
+    restart: unless-stopped
+    command: ["python", "main.py", "daemon"]
